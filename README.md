@@ -16,9 +16,11 @@ Requires macOS 13 (Ventura) or later. Universal binary (Apple Silicon and Intel)
 
 ```bash
 brew tap newtowned/scratchnote https://github.com/Newtowned/ScratchNote
+brew trust newtowned/scratchnote
 brew install --cask scratchnote
 ```
 
+`brew trust` is needed once: Homebrew 7 only loads casks from third-party taps you trust.
 Update with `brew upgrade --cask scratchnote`.
 
 ### Direct download
