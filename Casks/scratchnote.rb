@@ -7,7 +7,7 @@ cask "scratchnote" do
   desc "Minimal overlay scratchpad with a vim mode and live Markdown"
   homepage "https://github.com/Newtowned/ScratchNote"
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "ScratchNote.app"
 
