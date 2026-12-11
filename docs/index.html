@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScratchNote, a scratchpad behind ⌥N</title>
+<meta name="description" content="A tiny native macOS scratchpad that pops over everything with ⌥N. Vim keys, live Markdown, one plain file saved as you type.">
+<meta property="og:title" content="ScratchNote">
+<meta property="og:description" content="Press ⌥N. Write it down. Press ⌥N. A tiny macOS scratchpad with vim keys and live Markdown.">
+<meta property="og:image" content="media/poster.jpg">
+<meta name="theme-color" content="#E8ECEF">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='8' fill='%231A1B1F'/%3E%3Cpath d='M10 21.5l1-4 8.5-8.5 3 3-8.5 8.5z' fill='%238FB8FF'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,600;0,800;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <a class="brand" href="#top" aria-label="ScratchNote home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="8" fill="#1A1B1F"/><path d="M10 21.5l1-4 8.5-8.5 3 3-8.5 8.5z" fill="#8FB8FF"/></svg>
+    ScratchNote
+  </a>
+  <nav aria-label="Sections">
+    <a href="#markdown">Markdown</a>
+    <a href="#vim">Vim</a>
+    <a href="#file">The file</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/Newtowned/ScratchNote">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="hero" id="top">
+  <div class="hero-copy">
+    <h1 class="headline" aria-label="Press Option N. Write it down. Press Option N.">
+      <span class="hl hl-1" aria-hidden="true">Press <button class="keys" type="button" data-open tabindex="-1" aria-label="Open the note"><kbd>⌥</kbd><kbd>N</kbd></button>.</span>
+      <span class="hl hl-2" aria-hidden="true"><span class="typed" data-text="Write it down.">Write it down.</span></span>
+      <span class="hl hl-3" aria-hidden="true">Press <button class="keys" type="button" data-open tabindex="-1" aria-label="Open the note"><kbd>⌥</kbd><kbd>N</kbd></button>.</span>
+    </h1>
+    <p class="lede">ScratchNote is a tiny macOS scratchpad that floats over whatever you’re doing, then gets out of the way. Vim keys, live Markdown, one note in one plain file, saved as you type.</p>
+
+    <div class="cta">
+      <div class="cmd" data-copy="brew install --cask scratchnote">
+        <code>brew install --cask scratchnote</code>
+        <button type="button" class="copy">Copy</button>
+      </div>
+      <a class="btn" href="https://github.com/Newtowned/ScratchNote/releases/latest">Download for macOS</a>
+    </div>
+    <p class="fine">Free and open source. macOS 13 or later, Apple Silicon and Intel. The Homebrew tap needs <a href="#install">two lines first</a>.</p>
+
+    <p class="tryit">
+      <span class="tryit-desk">This page has one too. Press <kbd>⌥</kbd><kbd>N</kbd> now.</span>
+      <button type="button" class="tryit-btn" data-open>Open the note on this page</button>
+    </p>
+  </div>
+
+  <figure class="hero-video">
+    <video id="demo" autoplay muted loop playsinline preload="auto" poster="media/poster.jpg"
+           aria-label="Screen recording: ScratchNote opens with Option N, a to-do list is typed in Markdown, vim commands edit it, and Option N hides it.">
+      <source src="media/demo.webm" type="video/webm">
+      <source src="media/demo.mp4" type="video/mp4">
+    </video>
+    <button type="button" class="vid-toggle" aria-pressed="false">Pause</button>
+    <figcaption>Every frame drawn by ScratchNote’s own vim engine and Markdown styler, keystroke by keystroke.</figcaption>
+  </figure>
+</section>
+
+<section class="band" id="markdown">
+  <div class="band-text">
+    <h2>The line you’re on stays raw. Everything else is already formatted.</h2>
+    <p>Type Markdown the way you always do. Move the cursor away and the line renders, its asterisks and backticks hidden. Come back and they reappear, dimmed, so you can edit them.</p>
+    <p class="supported">Headings, bold, italic, strikethrough, inline code, fenced blocks, links, lists, task boxes, quotes and rules.</p>
+  </div>
+  <figure class="shot shot-md">
+    <div class="shot-frame">
+      <img src="media/still-insert.png" width="1280" height="800" alt="ScratchNote showing a to-do list. The cursor line shows its bold markers dimmed; the other lines are rendered with markers hidden.">
+      <span class="pin" style="--y: 32%"><span>Cursor line: markers dimmed, still editable</span></span>
+      <span class="pin" style="--y: 44.4%"><span>Link: brackets and URL hidden</span></span>
+      <span class="pin" style="--y: 74.6%"><span>Fenced block, tinted like code</span></span>
+    </div>
+  </figure>
+</section>
+
+<section class="band band-flip" id="vim">
+  <div class="band-text">
+    <h2>Vim keys, the ones you actually use.</h2>
+    <p>The note opens in insert mode, ready for typing. <kbd>Esc</kbd> or a quick <kbd>k</kbd><kbd>j</kbd> drops you into normal mode. The current mode shows in the bottom right corner.</p>
+    <p>Yanks go to the system clipboard, and <kbd>p</kbd> pastes what you copied anywhere else. <kbd>⌘C</kbd> <kbd>⌘V</kbd> <kbd>⌘Z</kbd> still work.</p>
+    <dl class="keymap">
+      <div><dt>Move</dt><dd><kbd>h</kbd><kbd>j</kbd><kbd>k</kbd><kbd>l</kbd><kbd>w</kbd><kbd>b</kbd><kbd>e</kbd><kbd>0</kbd><kbd>^</kbd><kbd>$</kbd><kbd>gg</kbd><kbd>G</kbd><kbd>{</kbd><kbd>}</kbd><kbd>f</kbd><kbd>t</kbd><kbd>;</kbd></dd></div>
+      <div><dt>Insert</dt><dd><kbd>i</kbd><kbd>a</kbd><kbd>I</kbd><kbd>A</kbd><kbd>o</kbd><kbd>O</kbd><kbd>s</kbd><kbd>S</kbd><kbd>C</kbd></dd></div>
+      <div><dt>Change</dt><dd><kbd>d</kbd><kbd>c</kbd><kbd>y</kbd><span class="plus">+ motion</span><kbd>dd</kbd><kbd>cc</kbd><kbd>yy</kbd><kbd>x</kbd><kbd>r</kbd><kbd>J</kbd><kbd>~</kbd><kbd>p</kbd></dd></div>
+      <div><dt>Objects</dt><dd><kbd>iw</kbd><kbd>aw</kbd><kbd>i"</kbd><kbd>a"</kbd><kbd>i(</kbd><kbd>i[</kbd><kbd>i{</kbd><kbd>i&lt;</kbd></dd></div>
+      <div><dt>Select</dt><dd><kbd>v</kbd><kbd>V</kbd><span class="plus">then</span><kbd>d</kbd><kbd>y</kbd><kbd>c</kbd><kbd>u</kbd><kbd>U</kbd><kbd>o</kbd></dd></div>
+      <div><dt>Undo</dt><dd><kbd>u</kbd><kbd>Ctrl-R</kbd></dd></div>
+    </dl>
+    <p class="aside">Counts work everywhere: <kbd>3dd</kbd>, <kbd>2w</kbd>. Not a vim person? Set <code>vim = false</code> and it’s a plain text editor.</p>
+  </div>
+  <figure class="shot shot-stack">
+    <div class="shot-frame back"><img src="media/still-normal.png" width="1280" height="800" alt="Normal mode: a block cursor sits on the letter v of a link, whose brackets and URL show while the cursor is on that line."></div>
+    <div class="shot-frame front"><img src="media/still-visual.png" width="1280" height="800" alt="V-LINE mode: two task lines are selected in a pale blue highlight."></div>
+  </figure>
+</section>
+
+<section class="file" id="file">
+  <div class="file-text">
+    <h2>One note. One plain file.</h2>
+    <p>There is exactly one note. It’s a Markdown file you can open in anything, back up with anything, and grep.</p>
+    <ul class="facts">
+      <li><strong>Where it lives</strong><code>~/Library/Application Support/ScratchNote/note.md</code></li>
+      <li><strong>When it saves</strong>As you type. Close it however you like.</li>
+      <li><strong>What it needs</strong>Nothing. No account, no sync, no network.</li>
+      <li><strong>How it opens</strong>Over any app, full-screen ones included, without taking focus from them.</li>
+    </ul>
+    <p>Settings live in a small TOML file, re-read every time the note opens, so changes apply without a restart. A typo shows up in orange at the bottom of the note.</p>
+  </div>
+  <div class="config" role="region" aria-label="Default config file">
+    <div class="config-title">~/.config/scratchnote/config.toml</div>
+<pre><code><span class="k">hotkey</span> = <span class="s">"option+n"</span>          <span class="c"># any modifiers + key</span>
+<span class="k">vim</span> = <span class="v">true</span>
+<span class="k">start_mode</span> = <span class="s">"insert"</span>        <span class="c"># or "normal"</span>
+<span class="k">insert_escape</span> = <span class="s">"kj"</span>        <span class="c"># "" = Escape only</span>
+<span class="k">insert_escape_timeout</span> = <span class="v">300</span>
+<span class="k">font</span> = <span class="s">""</span>                    <span class="c"># empty = SF Mono</span>
+<span class="k">font_size</span> = <span class="v">14</span>
+<span class="k">line_spacing</span> = <span class="v">1.3</span>
+<span class="k">accent</span> = <span class="s">"system"</span>            <span class="c"># or "#7AA2F7"</span>
+<span class="k">width</span> = <span class="v">640</span>
+<span class="k">height</span> = <span class="v">400</span>
+<span class="k">markdown</span> = <span class="v">true</span>
+<span class="k">close_on_click_outside</span> = <span class="v">true</span>
+<span class="k">note_path</span> = <span class="s">"~/Library/Application Support/ScratchNote/note.md"</span></code></pre>
+  </div>
+</section>
+
+<section class="install" id="install">
+  <h2>Install</h2>
+  <div class="ways">
+    <div class="way way-main">
+      <h3>With Homebrew</h3>
+      <ol class="steps">
+        <li><span>Add the tap</span><div class="cmd" data-copy="brew tap newtowned/scratchnote https://github.com/Newtowned/ScratchNote"><code>brew tap newtowned/scratchnote https://github.com/Newtowned/ScratchNote</code><button type="button" class="copy">Copy</button></div></li>
+        <li><span>Trust it, once. Homebrew 7 only loads casks from taps you trust.</span><div class="cmd" data-copy="brew trust newtowned/scratchnote"><code>brew trust newtowned/scratchnote</code><button type="button" class="copy">Copy</button></div></li>
+        <li><span>Install</span><div class="cmd" data-copy="brew install --cask scratchnote"><code>brew install --cask scratchnote</code><button type="button" class="copy">Copy</button></div></li>
+      </ol>
+      <p class="after">Then press <kbd>⌥</kbd><kbd>N</kbd>. Update later with <code>brew upgrade --cask scratchnote</code>.</p>
+    </div>
+    <div class="way">
+      <h3>Download the app</h3>
+      <ol class="steps">
+        <li><span>Get the zip from the <a href="https://github.com/Newtowned/ScratchNote/releases/latest">latest release</a> and move <code>ScratchNote.app</code> to Applications.</span></li>
+        <li><span>It isn’t notarized, so clear the quarantine flag once:</span><div class="cmd" data-copy="xattr -dr com.apple.quarantine /Applications/ScratchNote.app"><code>xattr -dr com.apple.quarantine /Applications/ScratchNote.app</code><button type="button" class="copy">Copy</button></div></li>
+      </ol>
+    </div>
+    <div class="way">
+      <h3>Build it yourself</h3>
+      <p>About 1,900 lines of Swift, no dependencies. You need the Xcode Command Line Tools.</p>
+      <div class="cmd" data-copy="git clone https://github.com/Newtowned/ScratchNote.git && cd ScratchNote && ./build.sh install"><code>git clone https://github.com/Newtowned/ScratchNote.git<br>cd ScratchNote &amp;&amp; ./build.sh install</code><button type="button" class="copy">Copy</button></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <p>ScratchNote is MIT licensed. The code, issues and releases are <a href="https://github.com/Newtowned/ScratchNote">on GitHub</a>.</p>
+  <p class="foot-hint">Still here? <button type="button" class="linkish" data-open>Open the note</button> and leave yourself a reminder. It stays in this browser.</p>
+</footer>
+
+<!-- The page's own ScratchNote: ⌥N toggles it -->
+<div class="sn" id="sn" hidden>
+  <div class="sn-panel" role="dialog" aria-label="ScratchNote demo note" aria-modal="false">
+    <div class="sn-body" id="sn-body" aria-hidden="true"></div>
+    <textarea class="sn-sink" id="sn-sink" aria-label="Note text. Vim keys: Escape or k j for normal mode." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+    <div class="sn-hint">⌥N or click outside to hide. Saved in this browser.</div>
+    <div class="sn-mode" id="sn-mode">INSERT</div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
