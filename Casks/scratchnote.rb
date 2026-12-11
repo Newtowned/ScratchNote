@@ -1,6 +1,6 @@
 cask "scratchnote" do
-  version "1.0.0"
-  sha256 "0e9b9cf1bf4e8942f51a85d4aad72fc134ee60557b01efcd7b0ed7cc03f6b3bb"
+  version "1.1.0"
+  sha256 "c8f1d3ea885e0383c7d50949c1243cce112e1ccb6d20dfd3a5e6fb8693594b59"
 
   url "https://github.com/Newtowned/ScratchNote/releases/download/v#{version}/ScratchNote-#{version}.zip"
   name "ScratchNote"
