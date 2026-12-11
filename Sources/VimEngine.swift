@@ -20,12 +20,31 @@ enum VimMode: String {
     var isVisual: Bool { self == .visual || self == .visualLine }
 }
 
+/// A command typed on the `:` command line.
+enum ExCommand: Equatable {
+    case write          // :w
+    case quit           // :q
+    case writeQuit      // :wq, :x
+    case new            // :new, :enew
+    case list           // :list, :ls
+    case unknown(String)
+}
+
 @MainActor
 final class VimEngine {
     weak var buffer: VimBuffer?
     var onModeChange: ((VimMode) -> Void)?
     var clipboardWrite: ((String) -> Void)?
     var clipboardRead: (() -> String?)?
+    /// Called when a `:` command is entered with Return.
+    var onExCommand: ((ExCommand) -> Void)?
+    /// Called when the command line opens, changes or closes (nil = closed).
+    var onCommandLineChange: ((String?) -> Void)?
+
+    /// Text typed after `:` while the command line is open, nil otherwise.
+    private(set) var commandLine: String? {
+        didSet { if oldValue != commandLine { onCommandLineChange?(commandLine) } }
+    }
 
     /// When false the engine ignores every key (plain text editor).
     var isEnabled = true
@@ -79,6 +98,7 @@ final class VimEngine {
     /// Returns true when the key was consumed by vim; false lets the text view handle it (insert mode typing).
     func handle(_ key: String, ctrl: Bool = false) -> Bool {
         guard isEnabled, buffer != nil, !key.isEmpty else { return false }
+        if commandLine != nil { commandLineKey(key, ctrl: ctrl); return true }
         if mode == .insert {
             if key == Self.esc || (ctrl && key == "[") { recentKeys = []; exitInsert(); return true }
             if ctrl { recentKeys = []; return false }
@@ -146,6 +166,7 @@ final class VimEngine {
 
     /// Call after the mouse changed the selection.
     func syncAfterMouse() {
+        commandLine = nil
         guard buffer != nil, mode != .insert else { return }
         resetPending()
         let sel = b.vimSelection
@@ -295,6 +316,40 @@ final class VimEngine {
         clipboardWrite?(clip)
     }
 
+    // MARK: - Command line
+
+    /// Closes the `:` command line without running it.
+    func cancelCommandLine() { commandLine = nil }
+
+    private func commandLineKey(_ key: String, ctrl: Bool) {
+        guard let line = commandLine else { return }
+        if key == Self.esc || (ctrl && (key == "[" || key == "c")) { commandLine = nil; return }
+        if ctrl { return }
+        switch key {
+        case "\r", "\n":
+            commandLine = nil
+            runEx(line)
+        case "\u{7f}", "\u{8}":
+            if line.isEmpty { commandLine = nil } else { commandLine = String(line.dropLast()) }
+        default:
+            if let u = key.unicodeScalars.first, (0xF700...0xF8FF).contains(u.value) { return }
+            commandLine = line + key
+        }
+    }
+
+    private func runEx(_ line: String) {
+        let cmd = line.trimmingCharacters(in: .whitespaces)
+        switch cmd {
+        case "": return
+        case "w", "w!", "write", "up", "update": onExCommand?(.write)
+        case "q", "q!", "quit", "clo", "close", "hid", "hide": onExCommand?(.quit)
+        case "wq", "wq!", "x", "x!", "xit", "exi", "exit": onExCommand?(.writeQuit)
+        case "new", "enew", "ene", "vnew", "tabnew": onExCommand?(.new)
+        case "list", "li", "ls", "buffers", "files", "notes": onExCommand?(.list)
+        default: onExCommand?(.unknown(cmd))
+        }
+    }
+
     // MARK: - Dispatch
 
     private static let keyMap: [String: String] = [
@@ -343,6 +398,11 @@ final class VimEngine {
             return
         }
         if let m = motion(for: k) { doMotion(m); return }
+        if k == ":" && op == nil && mode == .normal {
+            resetPending()
+            commandLine = ""
+            return
+        }
         switch k {
         case "f", "F", "t", "T", "g":
             pendingArg = k

@@ -16,7 +16,8 @@ struct Config: Equatable {
     var lineSpacing: Double = 1.3
     var markdown = true
     var closeOnClickOutside = true
-    var notePath = "~/Library/Application Support/ScratchNote/note.md"
+    var notePath = "~/Library/Application Support/ScratchNote/note.md"   // legacy: its folder is the notes folder
+    var notesDir = ""
 
     static let url: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".config/scratchnote/config.toml")
@@ -47,7 +48,10 @@ struct Config: Equatable {
 
     # --- Behavior ---
     close_on_click_outside = true
-    note_path = "~/Library/Application Support/ScratchNote/note.md"
+
+    # --- Notes ---
+    # Every .md file in this folder is a note. ⌘N or :new starts one, ⌘L or :list shows them all.
+    notes_dir = "~/Library/Application Support/ScratchNote"
 
     """
 
@@ -100,6 +104,7 @@ struct Config: Equatable {
             case "markdown": if let bool { c.markdown = bool } else { bad() }
             case "close_on_click_outside": if let bool { c.closeOnClickOutside = bool } else { bad() }
             case "note_path": if !value.isEmpty { c.notePath = value } else { bad() }
+            case "notes_dir": if !value.isEmpty { c.notesDir = value } else { bad() }
             default: problems.append("line \(i + 1): unknown key \"\(key)\"")
             }
         }
@@ -119,6 +124,14 @@ struct Config: Equatable {
 
     var noteURL: URL {
         URL(fileURLWithPath: (notePath as NSString).expandingTildeInPath)
+    }
+
+    /// Folder holding the notes: notes_dir, or the folder of the legacy note_path.
+    var notesURL: URL {
+        if !notesDir.isEmpty {
+            return URL(fileURLWithPath: (notesDir as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        return noteURL.deletingLastPathComponent()
     }
 
     var accentColor: NSColor {

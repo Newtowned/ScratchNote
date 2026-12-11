@@ -4,6 +4,9 @@ import AppKit
 final class VimTextView: NSTextView, VimBuffer {
     let vim = VimEngine()
     var onHideRequest: (() -> Void)?
+    var onSaveRequest: (() -> Void)?
+    var onNewRequest: (() -> Void)?
+    var onListRequest: (() -> Void)?
     var accent = NSColor.controlAccentColor
 
     // Shown when the note is empty (private NSTextView hook, widely used).
@@ -87,6 +90,9 @@ final class VimTextView: NSTextView, VimBuffer {
             if flags.contains(.shift) { undoManager?.redo() } else { undoManager?.undo() }
             return true
         case "w": onHideRequest?(); return true
+        case "s": onSaveRequest?(); return true
+        case "n": onNewRequest?(); return true
+        case "l": onListRequest?(); return true
         default: return super.performKeyEquivalent(with: event)
         }
     }

@@ -65,13 +65,15 @@
   /* ======================================================================
      The page's own ScratchNote
      ====================================================================== */
-  const STORE = "scratchnote-demo-note";
+  const STORE = "scratchnote-demo-notes";
+  const LEGACY_STORE = "scratchnote-demo-note";
   const WELCOME = [
     "# Try it here",
     "",
     "- [ ] type anything, then press **Esc** or `kj`",
     "- [ ] move with `h j k l`, `w b`, `gg G`",
     "- [ ] `dd` deletes a line, `u` brings it back",
+    "- [ ] `:w` saves, `:new` adds a note, `:ls` lists them",
     "- [x] find the [real app](https://github.com/Newtowned/ScratchNote)",
     "",
     "> it saves as you type, in this browser",
@@ -83,13 +85,28 @@
   const body = $("#sn-body");
   const sink = $("#sn-sink");
   const modeEl = $("#sn-mode");
+  const hintEl = $(".sn-hint", root);
+  const HINT = hintEl.textContent;
 
-  // Storage can be unavailable (private windows, sandboxed previews): the note then lives for this visit only.
-  const store = {
-    get() { try { return localStorage.getItem(STORE); } catch { return null; } },
-    set(v) { try { localStorage.setItem(STORE, v); } catch { /* not persisted */ } },
-  };
-  let text = store.get() ?? WELCOME;
+  // Several notes, like the app's folder of .md files. Kept in localStorage; when storage is
+  // unavailable (private windows, sandboxed previews) they live for this visit only.
+  const lib = (() => {
+    let data = null, legacy = null;
+    try { data = JSON.parse(localStorage.getItem(STORE)); legacy = localStorage.getItem(LEGACY_STORE); } catch { /* none */ }
+    if (data && Array.isArray(data.notes) && data.notes.length) return data;
+    const id = Date.now();
+    return { current: id, notes: [{ id, text: legacy ?? WELCOME, modified: id }] };
+  })();
+  function persist() { try { localStorage.setItem(STORE, JSON.stringify(lib)); } catch { /* not persisted */ } }
+  const currentNote = () => lib.notes.find((x) => x.id === lib.current) ?? lib.notes[0];
+  /** Writes the open note's text into the library and stores it. */
+  function commit() {
+    const c = currentNote();
+    if (c.text !== text) { c.text = text; c.modified = Date.now(); }
+    persist();
+  }
+
+  let text = currentNote().text;
   let pos = text.length;        // cursor offset
   let anchor = 0;               // visual mode anchor
   let mode = "insert";          // insert | normal | visual | v-line
@@ -102,6 +119,10 @@
   let lastKey = { k: "", t: 0 };
   let saveTimer;
   let isOpen = false;
+  let cmd = null;               // text after ":" while the command line is open
+  let message = null;           // { text, error } shown bottom left for a moment
+  let messageTimer;
+  let list = null;              // { items, sel, g } while the notes list is shown
 
   /* --- text helpers --- */
   const n = () => text.length;
@@ -117,7 +138,7 @@
 
   function snapshot() { undoStack.push({ text, pos }); if (undoStack.length > 200) undoStack.shift(); redoStack.length = 0; }
   function replace(a, b, s) { text = text.slice(0, a) + s + text.slice(b); save(); }
-  function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set(text), 400); }
+  function save() { clearTimeout(saveTimer); saveTimer = setTimeout(commit, 400); }
   // Like the app, yanks reach the system clipboard. Deletes only fill the register,
   // so trying the demo never overwrites what a visitor copied.
   function setClip(s, line, yank = false) {
@@ -289,6 +310,8 @@
 
   /* --- key handling --- */
   function handle(key, ctrl) {
+    if (list) return listKey(key, ctrl);
+    if (cmd !== null) return commandLineKey(key, ctrl);
     if (mode === "insert") return insertKey(key, ctrl);
     if (key === "Escape" || (ctrl && key === "[")) { if (mode !== "normal") mode = "normal"; pending = ""; count = ""; pos = clampN(pos); return; }
     if (ctrl && key === "r") { redo(); pos = clampN(pos); return; }
@@ -415,6 +438,7 @@
         if (k === ",") kind = { f: "F", F: "f", t: "T", T: "t" }[kind];
         const q = find(pos, kind, lastFind.ch); if (q !== null) pos = q; return;
       }
+      case ":": cmd = ""; count = ""; return;
       case "v": mode = "visual"; anchor = pos; return;
       case "V": mode = "v-line"; anchor = pos; return;
       case "d": case "c": case "y": case "g": case "f": case "F": case "t": case "T": case "r":
@@ -458,6 +482,117 @@
     // dw at end of line stops at the newline
     if (b > le(a) && !m.eol && text[b - 1] === "\n") b = le(a);
     applyOp(op, a, b, false);
+  }
+
+  /* --- ":" command line and explicit save, as in the app --- */
+  function commandLineKey(key, ctrl) {
+    if (key === "Escape" || (ctrl && (key === "[" || key === "c"))) { cmd = null; return; }
+    if (ctrl) return;
+    if (key === "Enter") { const c = cmd.trim(); cmd = null; runEx(c); return; }
+    if (key === "Backspace") { cmd = cmd ? cmd.slice(0, -1) : null; return; }
+    if (key.length === 1) cmd += key;
+  }
+
+  function runEx(c) {
+    if (!c) return;
+    if (["w", "w!", "write", "up", "update"].includes(c)) saveNow();
+    else if (["q", "q!", "quit", "close", "hide"].includes(c)) close();
+    else if (["wq", "wq!", "x", "x!", "xit", "exit"].includes(c)) { commit(); close(); }
+    else if (["new", "enew", "ene", "vnew", "tabnew"].includes(c)) newNote();
+    else if (["list", "li", "ls", "buffers", "files", "notes"].includes(c)) showList();
+    else flash(`Not a command: ${c}  (try :w, :q, :wq)`, true);
+  }
+
+  function saveNow() {
+    clearTimeout(saveTimer);
+    commit();
+    flash("Saved");
+  }
+
+  function flash(textMsg, error = false) {
+    message = { text: textMsg, error };
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => { message = null; renderHint(); }, error ? 3000 : 1600);
+  }
+
+  function renderHint() {
+    hintEl.classList.toggle("active", cmd !== null || !!message);
+    hintEl.classList.toggle("error", cmd === null && !!message?.error);
+    if (cmd !== null) hintEl.textContent = ":" + cmd + "▏";
+    else if (message) hintEl.textContent = message.text;
+    else if (list) hintEl.textContent = "Enter opens, Esc goes back, :new starts a new one";
+    else hintEl.textContent = HINT;
+  }
+
+  /* --- several notes: :new, :ls (⌘N and ⌘L where the browser lets go of them) --- */
+  function titleOf(t) {
+    const line = t.split("\n").map((x) => x.trim())
+      .find((x) => x && !x.startsWith("```") && !/^([-*_])(\s*\1){2,}$/.test(x)) ?? "";
+    const out = line
+      .replace(/^#{1,6}\s+/, "").replace(/^>\s?/, "")
+      .replace(/^[-*+]\s+\[[ xX]\]\s+/, "").replace(/^([-*+]|\d+[.)])\s+/, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/(\*\*|__|~~|`|\*)/g, "").trim();
+    return out || "Empty note";
+  }
+
+  function relativeDate(ms) {
+    const secs = (Date.now() - ms) / 1000;
+    if (secs < 60) return "just now";
+    if (secs < 3600) return `${Math.floor(secs / 60)} min ago`;
+    const d = new Date(ms), now = new Date(), y = new Date(now);
+    y.setDate(now.getDate() - 1);
+    if (d.toDateString() === now.toDateString()) return `today ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+    if (d.toDateString() === y.toDateString()) return "yesterday";
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+
+  /** Leaves the open note (an empty one is dropped) and opens another. */
+  function switchTo(id) {
+    const leaving = currentNote();
+    if (!text.trim() && lib.notes.length > 1) lib.notes = lib.notes.filter((x) => x !== leaving);
+    else commit();
+    lib.current = id;
+    text = currentNote().text;
+    pos = text.length;
+    undoStack.length = 0; redoStack.length = 0;
+    want = -1; pending = ""; count = ""; cmd = null;
+    persist();
+  }
+
+  function newNote() {
+    list = null;
+    if (text.trim()) {
+      const id = Date.now();
+      lib.notes.push({ id, text: "", modified: id });
+      switchTo(id);
+    }
+    mode = "insert";
+    flash("New note");
+  }
+
+  function showList() {
+    cmd = null;
+    commit();
+    const items = [...lib.notes].sort((a, b) => b.modified - a.modified);
+    list = { items, sel: Math.max(0, items.findIndex((x) => x.id === lib.current)), g: false };
+  }
+
+  function openFromList(id) {
+    list = null;
+    if (id !== lib.current) switchTo(id);
+    mode = "insert";
+  }
+
+  function listKey(key, ctrl) {
+    const L = list, wasG = L.g;
+    L.g = false;
+    const move = (i) => { L.sel = Math.min(Math.max(i, 0), L.items.length - 1); };
+    if (key === "ArrowDown" || key === "j" || (ctrl && key === "n")) move(L.sel + 1);
+    else if (key === "ArrowUp" || key === "k" || (ctrl && key === "p")) move(L.sel - 1);
+    else if (key === "g") { if (wasG) move(0); else L.g = true; }
+    else if (key === "G") move(L.items.length - 1);
+    else if (["Enter", "o", "l", " "].includes(key)) openFromList(L.items[L.sel].id);
+    else if (["Escape", "q", "h"].includes(key) || (ctrl && key === "[")) list = null;
   }
 
   function takeCount() { const c = parseInt(count || "1", 10); count = ""; return Math.min(c, 999); }
@@ -524,6 +659,19 @@
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function render() {
+    renderHint();
+    body.classList.toggle("listing", !!list);
+    if (list) {
+      modeEl.textContent = `NOTES  ${list.items.length}`;
+      modeEl.classList.remove("normal");
+      body.innerHTML = list.items.map((x, i) => {
+        const t = titleOf(x.id === lib.current ? text : x.text);
+        const cls = ["sn-row", i === list.sel && "sel-row", x.id === lib.current && "current"].filter(Boolean).join(" ");
+        return `<div class="${cls}" data-id="${x.id}"><span class="sn-title${t === "Empty note" ? " empty" : ""}">${esc(t)}</span><span class="sn-date">${relativeDate(x.modified)}</span></div>`;
+      }).join("");
+      $(".sel-row", body)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     modeEl.textContent = mode.toUpperCase();
     modeEl.classList.toggle("normal", mode === "normal");
     if (!text.length) {
@@ -575,7 +723,7 @@
   function open() {
     if (isOpen) return;
     isOpen = true;
-    mode = "insert"; pending = ""; count = "";
+    mode = "insert"; pending = ""; count = ""; list = null;
     snapshot();
     root.hidden = false;
     requestAnimationFrame(() => root.classList.add("open"));
@@ -585,7 +733,9 @@
   function close() {
     if (!isOpen) return;
     isOpen = false;
-    store.set(text);
+    cmd = null;
+    list = null;
+    commit();
     root.classList.remove("open");
     setTimeout(() => { if (!isOpen) root.hidden = true; }, reduced ? 0 : 110);
     sink.blur();
@@ -606,10 +756,19 @@
   // Click outside hides it, like the app
   document.addEventListener("mousedown", (e) => { if (isOpen && !panel.contains(e.target) && !e.target.closest("[data-open]")) close(); });
   panel.addEventListener("mousedown", (e) => { e.preventDefault(); sink.focus({ preventScroll: true }); });
+  body.addEventListener("click", (e) => {
+    const row = e.target.closest(".sn-row");
+    if (!list || !row) return;
+    openFromList(Number(row.dataset.id));
+    render();
+  });
 
   sink.addEventListener("keydown", (e) => {
     if (e.altKey && e.code === "KeyN") return; // handled by the window listener
-    if (e.metaKey) return; // leave ⌘ shortcuts to the browser
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveNow(); render(); return; }
+    if (e.metaKey && e.key.toLowerCase() === "l") { e.preventDefault(); if (list) list = null; else showList(); render(); return; }
+    if (e.metaKey && e.key.toLowerCase() === "n") { e.preventDefault(); newNote(); render(); return; }
+    if (e.metaKey) return; // leave the other ⌘ shortcuts to the browser
     const special = ["Escape", "Enter", "Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
     if (e.key === "Unidentified" || e.key === "Process" || e.isComposing) return; // mobile keyboards: beforeinput
     if (e.key.length === 1 || special.includes(e.key)) {

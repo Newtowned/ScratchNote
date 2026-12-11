@@ -8,7 +8,7 @@ final class NotePanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Reads and writes the note file (path comes from the config).
+/// Reads and writes one note file.
 final class NoteStore {
     let url: URL
 
@@ -18,7 +18,12 @@ final class NoteStore {
     }
 
     func load() -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
-    func save(_ text: String) { try? text.write(to: url, atomically: true, encoding: .utf8) }
+    @discardableResult
+    func save(_ text: String) -> Bool {
+        // A new note gets its file with its first character, not before.
+        if text.isEmpty && !FileManager.default.fileExists(atPath: url.path) { return true }
+        return (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil
+    }
 }
 
 @MainActor
@@ -30,8 +35,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
     private var textStorage: NSTextStorage!
     private var layoutManager: NSLayoutManager!
     private var textView: VimTextView!
+    private var scrollView: NSScrollView!
+    private var listView: NoteListView!
     private var modeLabel: NSTextField!
     private var problemLabel: NSTextField!
+    private var messageLabel: NSTextField!
+    private var messageWork: DispatchWorkItem?
     private var openItem: NSMenuItem!
     private var statusItem: NSStatusItem!
     private var hotKey: HotKey?
@@ -39,12 +48,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
     private var isHiding = false
     private var styler: MarkdownStyler!
     private var activeLines = NSRange(location: NSNotFound, length: 0)
+    private static let currentNoteKey = "currentNote"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let (loaded, problems) = Config.load()
         config = loaded
         configDate = Config.modificationDate()
-        store = NoteStore(url: config.noteURL)
+        store = NoteStore(url: initialNoteURL())
+        UserDefaults.standard.set(store.url.lastPathComponent, forKey: Self.currentNoteKey)
         buildPanel()
         buildStatusItem()
         applyConfig(problems: problems, previous: nil)
@@ -97,12 +108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
             }
         }
 
-        // Note file
-        if let previous, previous.notePath != config.notePath {
-            store.save(textView.string)
-            store = NoteStore(url: config.noteURL)
-            textStorage.setAttributedString(NSAttributedString(string: store.load(), attributes: styler.baseAttributes))
-            textView.setSelectedRange(NSRange(location: textStorage.length, length: 0))
+        // Notes folder
+        if let previous, previous.notesURL.standardizedFileURL != config.notesURL.standardizedFileURL {
+            openNote(initialNoteURL())
         }
 
         // Appearance
@@ -116,6 +124,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
         layoutManager.delegate = styler
 
         textView.accent = accent
+        listView.accent = accent
+        listView.font = NSFont(descriptor: font.fontDescriptor, size: min(font.pointSize, 15)) ?? font
+        listView.needsDisplay = true
         textView.insertionPointColor = accent
         textView.font = font
         textView.defaultParagraphStyle = para
@@ -132,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
         vim.insertEscape = config.insertEscape
         vim.insertEscapeTimeout = TimeInterval(config.insertEscapeTimeout) / 1000
         if !config.vim { vim.enterInsertMode() }
-        modeLabel.isHidden = !config.vim
+        modeLabel.isHidden = !config.vim && listView.isHidden
 
         problemLabel.stringValue = problems.isEmpty ? "" : "config : " + problems.joined(separator: " · ")
         problemLabel.toolTip = problems.joined(separator: "\n")
@@ -185,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
             height: size.height - inset.top - inset.bottom
         )
         let scroll = NSScrollView(frame: scrollFrame)
+        scrollView = scroll
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.scrollerStyle = .overlay
@@ -218,12 +230,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
         tv.textContainerInset = .zero
         tv.setupVim()
         tv.onHideRequest = { [weak self] in self?.hide() }
+        tv.onSaveRequest = { [weak self] in self?.saveAndConfirm() }
+        tv.onNewRequest = { [weak self] in self?.newNote() }
+        tv.onListRequest = { [weak self] in self?.showList() }
+        tv.vim.onExCommand = { [weak self] in self?.runEx($0) }
+        tv.vim.onCommandLineChange = { [weak self] in self?.commandLineChanged($0) }
         textView = tv
         tv.vim.onModeChange = { [weak self] mode in self?.modeChanged(mode) }
         tv.delegate = self
 
         scroll.documentView = tv
         bg.addSubview(scroll)
+
+        let list = NoteListView(frame: scrollFrame.insetBy(dx: -NoteListView.bleed, dy: 0))
+        list.autoresizingMask = [.width, .height]
+        list.isHidden = true
+        list.onOpen = { [weak self] in self?.openNote($0) }
+        list.onClose = { [weak self] in self?.closeList() }
+        list.onNew = { [weak self] in self?.newNote() }
+        list.onHide = { [weak self] in self?.hide() }
+        listView = list
+        bg.addSubview(list)
 
         modeLabel = NSTextField(labelWithString: "")
         modeLabel.alignment = .right
@@ -238,13 +265,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
         problemLabel.frame = NSRect(x: 28, y: 16, width: size.width - 28 - 160, height: 14)
         problemLabel.autoresizingMask = [.width, .maxYMargin]
         bg.addSubview(problemLabel)
+
+        // Same spot as problemLabel: the `:` command line and short messages ("Saved").
+        messageLabel = NSTextField(labelWithString: "")
+        messageLabel.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        messageLabel.lineBreakMode = .byTruncatingTail
+        messageLabel.frame = NSRect(x: 28, y: 15, width: size.width - 28 - 160, height: 16)
+        messageLabel.autoresizingMask = [.width, .maxYMargin]
+        bg.addSubview(messageLabel)
     }
 
     private func modeChanged(_ mode: VimMode) {
         guard textView != nil, modeLabel != nil else { return }
         textView.applyModeStyle(mode)
+        guard listView?.isHidden ?? true else { return }
         let color: NSColor = mode == .normal ? NSColor(white: 1, alpha: 0.35) : textView.accent
-        modeLabel.attributedStringValue = NSAttributedString(string: mode.rawValue.uppercased(), attributes: [
+        setModeLabel(mode.rawValue.uppercased(), color: color)
+    }
+
+    private func setModeLabel(_ text: String, color: NSColor) {
+        modeLabel.attributedStringValue = NSAttributedString(string: text, attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .medium),
             .foregroundColor: color,
             .kern: 1.6,
@@ -267,6 +307,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
     private func show() {
         isHiding = false
         reloadConfigIfNeeded()
+        textView.vim.cancelCommandLine()
+        closeList()
         positionPanel()
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
@@ -286,6 +328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
     private func hide() {
         guard panel.isVisible, !isHiding else { return }
         isHiding = true
+        textView.vim.cancelCommandLine()
         saveNow()
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.1
@@ -335,9 +378,143 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
-    private func saveNow() {
+    @discardableResult
+    private func saveNow() -> Bool {
         saveWork?.cancel()
-        store.save(textView.string)
+        return store.save(textView.string)
+    }
+
+    // MARK: Explicit save (⌘S, :w) and the command line
+
+    private func saveAndConfirm() {
+        if saveNow() {
+            showMessage("Saved", color: NSColor(white: 1, alpha: 0.5))
+        } else {
+            showMessage("Couldn’t save to \(store.url.path)", color: NSColor.systemOrange.withAlphaComponent(0.85), seconds: 4)
+        }
+    }
+
+    private func runEx(_ command: ExCommand) {
+        switch command {
+        case .write: saveAndConfirm()
+        case .quit: hide()
+        case .writeQuit: if saveNow() { hide() } else { saveAndConfirm() }
+        case .new: newNote()
+        case .list: showList()
+        case .unknown(let cmd):
+            showMessage("Not a command: \(cmd)  (try :w, :q, :wq)", color: NSColor.systemOrange.withAlphaComponent(0.85), seconds: 3)
+        }
+    }
+
+    private func commandLineChanged(_ line: String?) {
+        messageWork?.cancel()
+        if let line {
+            setMessage(":" + line + "▏", color: NSColor(white: 1, alpha: 0.85))
+        } else {
+            setMessage("", color: .clear)
+        }
+    }
+
+    /// Shows a short message bottom left, then restores the config problems (if any).
+    private func showMessage(_ text: String, color: NSColor, seconds: Double = 1.6) {
+        setMessage(text, color: color)
+        messageWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.setMessage("", color: .clear) }
+        messageWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    private func setMessage(_ text: String, color: NSColor) {
+        messageLabel.stringValue = text
+        messageLabel.textColor = color
+        problemLabel.isHidden = !text.isEmpty
+    }
+
+    // MARK: Notes (⌘N, ⌘L, :new, :list)
+
+    /// The note to open: the last one used, else the most recent one, else a first note.
+    private func initialNoteURL() -> URL {
+        let dir = config.notesURL
+        if let name = UserDefaults.standard.string(forKey: Self.currentNoteKey) {
+            let url = dir.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        if let latest = NoteLibrary.list(in: dir).first { return latest.url }
+        return config.notesDir.isEmpty ? config.noteURL : dir.appendingPathComponent("note.md")
+    }
+
+    private var noteIsEmpty: Bool { textView.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Saves the note being left. A note left empty leaves no file behind.
+    private func leaveCurrentNote() {
+        if noteIsEmpty {
+            saveWork?.cancel()
+            try? FileManager.default.removeItem(at: store.url)
+        } else {
+            saveNow()
+        }
+    }
+
+    private func openNote(_ url: URL) {
+        if url.standardizedFileURL != store.url.standardizedFileURL {
+            leaveCurrentNote()
+            store = NoteStore(url: url)
+            textStorage.setAttributedString(NSAttributedString(string: store.load(), attributes: styler.baseAttributes))
+            textView.undoManager?.removeAllActions()
+            textView.setSelectedRange(NSRange(location: textStorage.length, length: 0))
+            restyle()
+            UserDefaults.standard.set(url.lastPathComponent, forKey: Self.currentNoteKey)
+        }
+        closeList()
+        if config.vim && config.startMode == "normal" { textView.vim.enterNormalMode() } else { textView.vim.enterInsertMode() }
+        textView.scrollRangeToVisible(textView.selectedRange())
+    }
+
+    private func newNote() {
+        // Already on a blank note that has no file yet: nothing to start.
+        if !(noteIsEmpty && !FileManager.default.fileExists(atPath: store.url.path)) {
+            let dir = config.notesURL
+            let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+            openNote(dir.appendingPathComponent(NoteLibrary.newFileName(date: Date(), existing: existing)))
+        } else {
+            closeList()
+        }
+        textView.vim.enterInsertMode()
+        showMessage("New note", color: NSColor(white: 1, alpha: 0.5))
+    }
+
+    private func showList() {
+        if !panel.isVisible { show() }
+        textView.vim.cancelCommandLine()
+        saveNow()
+        var notes = NoteLibrary.list(in: config.notesURL)
+        // The open note, even before it has a file.
+        if !notes.contains(where: { $0.url.standardizedFileURL == store.url.standardizedFileURL }) {
+            notes.insert(NoteInfo(url: store.url, title: NoteLibrary.title(of: textView.string), modified: Date()), at: 0)
+        }
+        listView.show(notes, current: store.url)
+        scrollView.isHidden = true
+        listView.isHidden = false
+        panel.makeFirstResponder(listView)
+        modeLabel.isHidden = false
+        setModeLabel("NOTES  \(notes.count)", color: textView.accent)
+        messageWork?.cancel()
+        setMessage("Enter opens, Esc goes back, ⌘N starts a new one", color: NSColor(white: 1, alpha: 0.35))
+    }
+
+    private func closeList() {
+        guard listView != nil, !listView.isHidden else { return }
+        listView.isHidden = true
+        scrollView.isHidden = false
+        panel.makeFirstResponder(textView)
+        setMessage("", color: .clear)
+        modeLabel.isHidden = !config.vim
+        modeChanged(textView.vim.mode)
+    }
+
+    @objc private func menuNewNote() {
+        show()
+        newNote()
     }
 
     // MARK: Menu bar
@@ -352,6 +529,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTe
         openItem = NSMenuItem(title: "Open Note", action: #selector(menuToggle), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
+
+        let newItem = NSMenuItem(title: "New Note", action: #selector(menuNewNote), keyEquivalent: "")
+        newItem.target = self
+        menu.addItem(newItem)
 
         let reveal = NSMenuItem(title: "Show Note in Finder", action: #selector(revealFile), keyEquivalent: "")
         reveal.target = self

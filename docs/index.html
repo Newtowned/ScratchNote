@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ScratchNote, a scratchpad behind ⌥N</title>
-<meta name="description" content="A tiny native macOS scratchpad that pops over everything with ⌥N. Vim keys, live Markdown, one plain file saved as you type.">
+<meta name="description" content="A tiny native macOS scratchpad that pops over everything with ⌥N. Vim keys, live Markdown, notes as plain .md files saved as you type.">
 <meta property="og:title" content="ScratchNote">
 <meta property="og:description" content="Press ⌥N. Write it down. Press ⌥N. A tiny macOS scratchpad with vim keys and live Markdown.">
 <meta property="og:image" content="media/poster.jpg">
@@ -42,7 +42,7 @@
       <span class="hl hl-2" aria-hidden="true"><span class="typed" data-text="Write it down.">Write it down.</span></span>
       <span class="hl hl-3" aria-hidden="true">Press <button class="keys" type="button" data-open tabindex="-1" aria-label="Open the note"><kbd>⌥</kbd><kbd>N</kbd></button>.</span>
     </h1>
-    <p class="lede">ScratchNote is a tiny macOS scratchpad that floats over whatever you’re doing, then gets out of the way. Vim keys, live Markdown, one note in one plain file, saved as you type.</p>
+    <p class="lede">ScratchNote is a tiny macOS scratchpad that floats over whatever you’re doing, then gets out of the way. Vim keys, live Markdown, and notes that are plain .md files, saved as you type.</p>
 
     <div class="cta">
       <div class="cmd" data-copy="brew install --cask scratchnote">
@@ -98,6 +98,8 @@
       <div><dt>Objects</dt><dd><kbd>iw</kbd><kbd>aw</kbd><kbd>i"</kbd><kbd>a"</kbd><kbd>i(</kbd><kbd>i[</kbd><kbd>i{</kbd><kbd>i&lt;</kbd></dd></div>
       <div><dt>Select</dt><dd><kbd>v</kbd><kbd>V</kbd><span class="plus">then</span><kbd>d</kbd><kbd>y</kbd><kbd>c</kbd><kbd>u</kbd><kbd>U</kbd><kbd>o</kbd></dd></div>
       <div><dt>Undo</dt><dd><kbd>u</kbd><kbd>Ctrl-R</kbd></dd></div>
+      <div><dt>Save</dt><dd><kbd>:w</kbd><kbd>⌘S</kbd><span class="plus">hide with</span><kbd>:q</kbd><kbd>:wq</kbd></dd></div>
+      <div><dt>Notes</dt><dd><kbd>:new</kbd><kbd>⌘N</kbd><span class="plus">list with</span><kbd>:ls</kbd><kbd>⌘L</kbd></dd></div>
     </dl>
     <p class="aside">Counts work everywhere: <kbd>3dd</kbd>, <kbd>2w</kbd>. Not a vim person? Set <code>vim = false</code> and it’s a plain text editor.</p>
   </div>
@@ -109,11 +111,12 @@
 
 <section class="file" id="file">
   <div class="file-text">
-    <h2>One note. One plain file.</h2>
-    <p>There is exactly one note. It’s a Markdown file you can open in anything, back up with anything, and grep.</p>
+    <h2>Every note is a plain file.</h2>
+    <p>Each note is a Markdown file you can open in anything, back up with anything, and grep. ⌥N always brings back the one you used last.</p>
     <ul class="facts">
-      <li><strong>Where it lives</strong><code>~/Library/Application Support/ScratchNote/note.md</code></li>
-      <li><strong>When it saves</strong>As you type. Close it however you like.</li>
+      <li><strong>Where they live</strong><code>~/Library/Application Support/ScratchNote/</code>, one .md file per note</li>
+      <li><strong>How you switch</strong><kbd>⌘N</kbd> or <kbd>:new</kbd> starts a note and keeps the last one. <kbd>⌘L</kbd> or <kbd>:ls</kbd> lists them all, newest first.</li>
+      <li><strong>When it saves</strong>As you type, and right away with <kbd>⌘S</kbd> or <kbd>:w</kbd>. A short “Saved” confirms it.</li>
       <li><strong>What it needs</strong>Nothing. No account, no sync, no network.</li>
       <li><strong>How it opens</strong>Over any app, full-screen ones included, without taking focus from them.</li>
     </ul>
@@ -134,7 +137,7 @@
 <span class="k">height</span> = <span class="v">400</span>
 <span class="k">markdown</span> = <span class="v">true</span>
 <span class="k">close_on_click_outside</span> = <span class="v">true</span>
-<span class="k">note_path</span> = <span class="s">"~/Library/Application Support/ScratchNote/note.md"</span></code></pre>
+<span class="k">notes_dir</span> = <span class="s">"~/Library/Application Support/ScratchNote"</span></code></pre>
   </div>
 </section>
 
@@ -177,7 +180,7 @@
   <div class="sn-panel" role="dialog" aria-label="ScratchNote demo note" aria-modal="false">
     <div class="sn-body" id="sn-body" aria-hidden="true"></div>
     <textarea class="sn-sink" id="sn-sink" aria-label="Note text. Vim keys: Escape or k j for normal mode." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
-    <div class="sn-hint">⌥N or click outside to hide. Saved in this browser.</div>
+    <div class="sn-hint">:w saves, :new adds a note, :ls lists them. ⌥N hides.</div>
     <div class="sn-mode" id="sn-mode">INSERT</div>
   </div>
 </div>

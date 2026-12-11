@@ -1,12 +1,13 @@
 # ScratchNote
 
 A tiny native macOS scratchpad that pops over everything with **⌥N** and hides again with **⌥N**.
-Vim mode, live Markdown, a minimal dark design. One note, saved automatically.
+Vim mode, live Markdown, a minimal dark design. Notes are plain `.md` files, saved automatically.
 
 - Opens instantly over any app (even full-screen), without stealing focus from it
 - Vim mode: motions, operators, text objects, visual mode, counts, `kj` to leave insert
 - Live Markdown: the cursor line stays raw, every other line is rendered with its syntax hidden
-- Plain `.md` file on disk, a simple config file, no account, no network
+- Several notes, each a plain `.md` file: `⌘N` starts one, `⌘L` lists them all
+- A simple config file, no account, no network
 
 Requires macOS 13 (Ventura) or later. Universal binary (Apple Silicon and Intel).
 
@@ -46,9 +47,21 @@ cd ScratchNote
 ## Usage
 
 Press **⌥N** to show or hide the note. `⌘W` or a click outside also hides it.
-A pencil icon in the menu bar has: open the note, show the file in Finder, edit the config, launch at login, quit.
+The note saves as you type; `⌘S` (or `:w`) saves it right away and shows "Saved" bottom left.
+A pencil icon in the menu bar has: open the note, new note, show the file in Finder, edit the config, launch at login, quit.
 
-The note lives in `~/Library/Application Support/ScratchNote/note.md` and is saved as you type.
+### Notes
+
+Every `.md` file in `~/Library/Application Support/ScratchNote/` is a note (change the folder with `notes_dir`).
+Notes are saved as you type, and **⌥N** reopens the one you used last.
+
+| | |
+|---|---|
+| `⌘N` or `:new` | Start a new note. The current one is kept; a new note gets its file once you type in it, and a note left empty is removed. |
+| `⌘L` or `:list` / `:ls` | List all notes, newest first. `j` `k` or arrows to move, `gg` `G`, `Enter` to open, `Esc` to go back. |
+| `⌘S` or `:w` | Save right away (shows "Saved"). |
+
+New notes are named after the time they were created, like `2026-12-10 21.04.md`; the list shows each note's first line as its title.
 
 ### Vim
 
@@ -62,6 +75,7 @@ The note opens in INSERT mode. `Esc` or `kj` goes to NORMAL. The current mode sh
 | Text objects | `iw aw i" a" i' i( a( i[ i{ i<` … |
 | Visual | `v V`, then `d y c x ~ u U o p` |
 | Undo | `u`, `Ctrl-R` |
+| Command line | `:w` save, `:q` hide, `:wq` / `:x` save and hide, `:new` new note, `:ls` list notes |
 
 Yanks go to the system clipboard, and `p` pastes what you copied elsewhere.
 `⌘C ⌘V ⌘X ⌘A ⌘Z` work too.
@@ -89,8 +103,10 @@ width = 640
 height = 400
 markdown = true
 close_on_click_outside = true
-note_path = "~/Library/Application Support/ScratchNote/note.md"
+notes_dir = "~/Library/Application Support/ScratchNote"   # every .md file here is a note
 ```
+
+Older configs with `note_path` still work: its folder becomes the notes folder.
 
 ## Uninstall
 

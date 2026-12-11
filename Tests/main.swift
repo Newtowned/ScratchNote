@@ -148,6 +148,53 @@ func expect<T: Equatable>(_ got: T, _ want: T, line: Int = #line) {
     if got == want { passes += 1 } else { failures += 1; print("FAIL line \(line): got \(got), want \(want)") }
 }
 
+/// Feeds keys and returns the ex commands the engine reported, plus the final text and command line.
+@MainActor
+func ex(_ start: String, _ keys: [String]) -> (commands: [ExCommand], text: String, commandLine: String?, mode: VimMode) {
+    let buf = MockBuffer()
+    let cur = (start as NSString).range(of: "|").location
+    buf.storage.setString(start.replacingOccurrences(of: "|", with: ""))
+    buf.vimSelection = NSRange(location: cur, length: 0)
+    let vim = VimEngine(buffer: buf)
+    var got: [ExCommand] = []
+    vim.onExCommand = { got.append($0) }
+    vim.enterNormalMode()
+    for k in keys where !vim.handle(k) { buf.vimReplace(buf.vimSelection, with: k) }
+    let text = NSMutableString(string: buf.storage)
+    text.insert("|", at: buf.vimSelection.location)
+    return (got, text as String, vim.commandLine, vim.mode)
+}
+
+@MainActor
+func runCommandLine() {
+    let keys = { (s: String) in s.map { $0 == "⏎" ? "\r" : $0 == "⌫" ? "\u{7f}" : $0 == "⎋" ? VimEngine.esc : String($0) } }
+    expect(ex("ab|c", keys(":w⏎")).commands, [.write])
+    expect(ex("ab|c", keys(":w⏎")).text, "ab|c")
+    expect(ex("ab|c", keys(":q⏎")).commands, [.quit])
+    expect(ex("ab|c", keys(":wq⏎")).commands, [.writeQuit])
+    expect(ex("ab|c", keys(":x⏎")).commands, [.writeQuit])
+    expect(ex("ab|c", keys(": w ⏎")).commands, [.write])
+    expect(ex("ab|c", keys(":foo⏎")).commands, [.unknown("foo")])
+    expect(ex("ab|c", keys(":⏎")).commands, [])
+    // open, typing, cancel
+    expect(ex("ab|c", keys(":wq")).commandLine, "wq")
+    expect(ex("ab|c", keys(":wq⎋")).commandLine, nil)
+    expect(ex("ab|c", keys(":wq⎋")).commands, [])
+    expect(ex("ab|c", keys(":w⌫⌫")).commandLine, nil)
+    expect(ex("ab|c", keys(":wx⌫⏎")).commands, [.write])
+    // keys typed on the command line don't edit the text; normal mode resumes after
+    expect(ex("ab|c", keys(":dd⎋x")).text, "a|b")
+    expect(ex("ab|c", keys(":w⏎x")).text, "a|b")
+    expect(ex("ab|c", keys(":w⏎")).mode, .normal)
+    expect(ex("ab|c", keys(":new⏎")).commands, [.new])
+    expect(ex("ab|c", keys(":enew⏎")).commands, [.new])
+    expect(ex("ab|c", keys(":list⏎")).commands, [.list])
+    expect(ex("ab|c", keys(":ls⏎")).commands, [.list])
+    // ':' is plain text in insert mode
+    expect(ex("ab|c", keys("i:w")).text, "ab:w|c")
+    expect(ex("ab|c", keys("i:w")).commands, [])
+}
+
 func runMarkdown() {
     expect(visible("**gras** et *it*", off), "gras et it")
     expect(visible("**gras** et *it*", NSRange(location: 0, length: 0)), "**gras** et *it*")
@@ -169,6 +216,51 @@ func runMarkdown() {
     expect(visible("**a**\n**b**", NSRange(location: 0, length: 0)), "**a**\nb")
 }
 
+func runNotes() {
+    // titles
+    expect(NoteLibrary.title(of: "# Thursday\n- [ ] call"), "Thursday")
+    expect(NoteLibrary.title(of: "\n\n  - [x] **ship** it\n"), "ship it")
+    expect(NoteLibrary.title(of: "> read [the chapter](http://x)"), "read the chapter")
+    expect(NoteLibrary.title(of: "---\n```\ncode"), "code")
+    expect(NoteLibrary.title(of: "   \n"), "Empty note")
+    expect(NoteLibrary.title(of: String(repeating: "a", count: 100)).count, 80)
+    // file names
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone.current
+    let d = cal.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 21, minute: 4))!
+    expect(NoteLibrary.newFileName(date: d, existing: []), "2026-12-10 21.04.md")
+    expect(NoteLibrary.newFileName(date: d, existing: ["2026-12-10 21.04.md"]), "2026-12-10 21.04 2.md")
+    expect(NoteLibrary.newFileName(date: d, existing: ["2026-12-10 21.04.md", "2026-12-10 21.04 2.md"]), "2026-12-10 21.04 3.md")
+    // relative dates
+    expect(NoteLibrary.relativeDate(d.addingTimeInterval(-20), now: d, calendar: cal), "just now")
+    expect(NoteLibrary.relativeDate(d.addingTimeInterval(-300), now: d, calendar: cal), "5 min ago")
+    expect(NoteLibrary.relativeDate(d.addingTimeInterval(-5 * 3600), now: d, calendar: cal), "today 16:04")
+    expect(NoteLibrary.relativeDate(d.addingTimeInterval(-86400), now: d, calendar: cal), "yesterday")
+    expect(NoteLibrary.relativeDate(cal.date(from: DateComponents(year: 2026, month: 3, day: 2))!, now: d, calendar: cal), "Mar 2")
+    expect(NoteLibrary.relativeDate(cal.date(from: DateComponents(year: 2025, month: 3, day: 2))!, now: d, calendar: cal), "Mar 2, 2025")
+    // listing a folder: only .md files, newest first
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sn-tests-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    func write(_ name: String, _ text: String, _ age: TimeInterval) {
+        let u = dir.appendingPathComponent(name)
+        try? text.write(to: u, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: u.path)
+    }
+    write("old.md", "# Old one", 500)
+    write("new.md", "# New one", 10)
+    write("notes.txt", "not a note", 1)
+    let list = NoteLibrary.list(in: dir)
+    expect(list.map(\.title), ["New one", "Old one"])
+    expect(NoteLibrary.list(in: dir.appendingPathComponent("missing")).count, 0)
+    // config: notes folder
+    let (c, p) = Config.parse("notes_dir = \"~/Notes\"")
+    expect(p, [])
+    expect(c.notesURL.path, (("~/Notes" as NSString).expandingTildeInPath))
+    expect(Config().notesURL.lastPathComponent, "ScratchNote")
+    expect(Config.parse("note_path = \"/tmp/x/n.md\"").0.notesURL.path, "/tmp/x")
+}
+
 func runConfig() {
     let (c, problems) = Config.parse(Config.defaultText)
     expect(problems, [])
@@ -185,8 +277,9 @@ func runConfig() {
     expect(Config.parseHotkey("hyper+n") == nil, true)
 }
 
-MainActor.assumeIsolated { runAll() }
+MainActor.assumeIsolated { runAll(); runCommandLine() }
 runConfig()
 runMarkdown()
+runNotes()
 print("\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
